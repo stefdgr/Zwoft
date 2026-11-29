@@ -1,0 +1,10 @@
+name = "zwoft-auth"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+[vars]
+STRAVA_CLIENT_ID = "REPLACE_ME"
+ALLOWED_ORIGIN = "https://zwoft.pages.dev"
+STRAVA_API_BASE = "https://www.strava.com/api/v3"   # switch to https://api-v3.strava.com after 2027-01-04
+STRAVA_OAUTH_BASE = "https://www.strava.com/oauth"
+# Secret (not here): npx wrangler secret put STRAVA_CLIENT_SECRET

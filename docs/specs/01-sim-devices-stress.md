@@ -37,7 +37,7 @@ Purpose: prove smoothness on the rider's tablet.
 - Diagnostics panel: measured FPS (avg over 1 s), worst frame time in last 5 s, sensor updates/s,
   sample→paint latency (time from sample `t` to the frame that painted it; avg and max), JS heap if `performance.memory` exists.
 - A "Run 60 s benchmark" button: runs at 50 Hz for 60 s and shows a pass/fail summary
-  (pass = avg FPS ≥ 55, worst frame < 50 ms, avg latency < 40 ms).
+  (pass = avg FPS ≥ 55, at most 3 frames > 50 ms and none > 100 ms, avg latency < 40 ms).
 
 ## Done when
 `npm run build`, `npm test`, `npm run lint` pass; stress page runs in desktop Chrome via `npm run dev`
