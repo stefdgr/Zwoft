@@ -22,7 +22,7 @@ v = max(0, v + a*dt)
 Export `class VirtualBike { speed; distance; step(powerW, gradePct, dt) }` and
 `steadySpeed(powerW, gradePct, params)` (bisection on `P*eff = F(v)*v`).
 Tests: 200 W, flat, 84 kg, defaults → steady 34.0–35.5 km/h; integrating 200 W from 0 for 120 s at dt=1 converges
-within 1 % of `steadySpeed`; 0 W coasts down to 0 within 5 min; 8 % grade at 250 W → 9–12 km/h.
+within 1 % of `steadySpeed`; 0 W coasts down to 0 within 5 min; 8 % grade at 250 W → 11–13 km/h.
 
 ## Ride session (`src/recording/session.ts`)
 State machine: `idle → running ⇄ paused → finished`. Singleton, observable (`subscribe`), not React state.

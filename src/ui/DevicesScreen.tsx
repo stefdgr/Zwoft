@@ -13,10 +13,15 @@ const fmt = (v: number | null, t: number, now: number, digits = 0) =>
 
 export function DevicesScreen() {
   return (
-    <div className="cards">
-      <TrainerCard />
-      <HrCard />
-    </div>
+    <>
+      <div className="cards">
+        <TrainerCard />
+        <HrCard />
+      </div>
+      <p>
+        <a href="#/stress">Stress test</a>
+      </p>
+    </>
   );
 }
 
