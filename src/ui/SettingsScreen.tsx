@@ -1,4 +1,5 @@
 import { useState, useSyncExternalStore } from 'react';
+import { connect, disconnect, getAuthState, isStravaConfigured, subscribeAuth } from '../strava';
 import { getSettings, subscribeSettings, updateSettings, type Settings } from '../core/settings';
 
 type NumKey = 'ftp' | 'weightKg' | 'bikeKg' | 'maxHr';
@@ -44,7 +45,59 @@ export function SettingsScreen() {
         />
         <span>Auto-pause in free ride</span>
       </label>
+      <StravaSettings autoUpload={s.autoUpload} />
     </section>
+  );
+}
+
+function StravaSettings({ autoUpload }: { autoUpload: boolean }) {
+  const auth = useSyncExternalStore(subscribeAuth, getAuthState);
+  if (!isStravaConfigured()) {
+    return (
+      <div data-testid="strava-settings">
+        <h3>Strava</h3>
+        <p className="muted">Strava not configured yet — see docs/DEPLOY.md</p>
+      </div>
+    );
+  }
+  return (
+    <div data-testid="strava-settings">
+      <h3>Strava</h3>
+      {auth.message && !auth.connected && <p data-testid="strava-message">{auth.message}</p>}
+      {auth.connected || auth.reconnect ? (
+        <>
+          <p className="muted">
+            {auth.reconnect
+              ? 'Reconnect Strava — access expired.'
+              : `Connected as ${auth.firstname ?? 'Strava athlete'}`}
+          </p>
+          <div className="row">
+            {auth.reconnect && (
+              <button className="sel" onClick={connect}>
+                Reconnect Strava
+              </button>
+            )}
+            <button className="danger" onClick={() => void disconnect()}>
+              Disconnect Strava
+            </button>
+          </div>
+        </>
+      ) : (
+        <button className="sel" onClick={connect}>
+          Connect Strava
+        </button>
+      )}
+      <label className="row">
+        <input
+          type="checkbox"
+          checked={autoUpload}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
+            updateSettings({ autoUpload: e.target.checked })
+          }
+        />
+        <span>Upload rides to Strava automatically when saved</span>
+      </label>
+    </div>
   );
 }
 export type { Settings };

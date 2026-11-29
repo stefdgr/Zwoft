@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { listRides } from '../recording/store';
 import type { RideMeta } from '../recording/types';
+import { StravaChip, useStravaState } from './StravaChip';
 import { fmtDate, fmtDuration, fmtKm, fmtOpt } from './format';
 
 export function RidesScreen() {
@@ -24,8 +25,14 @@ export function RidesScreen() {
               {fmtOpt(r.summary?.avgPower)} W
             </span>
           </a>
+          <RideChip ride={r} />
         </li>
       ))}
     </ul>
   );
+}
+
+function RideChip({ ride }: { ride: RideMeta }) {
+  const strava = useStravaState(ride.id, ride.strava);
+  return <StravaChip id={ride.id} strava={strava} />;
 }

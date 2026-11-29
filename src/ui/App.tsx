@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { getTrainer } from '../core/devices';
+import { handleStravaCallback, loadAuthState, startUploader } from '../strava';
 import { installLifecycle, session } from '../recording/session';
 import { ConnPill } from './ConnPill';
 import { DevicesScreen } from './DevicesScreen';
@@ -29,6 +30,12 @@ if (import.meta.env.DEV) {
 export function App() {
   const route = useHashRoute();
   useEffect(installLifecycle, []);
+  useEffect(() => {
+    void handleStravaCallback()
+      .then(() => loadAuthState())
+      .then(() => startUploader())
+      .catch(() => undefined);
+  }, []);
   return (
     <div className="app">
       <header className="topbar">

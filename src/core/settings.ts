@@ -9,6 +9,8 @@ export interface Settings {
   beeps: boolean;
   /** Added beyond the spec's list: the spec mentions an auto-pause setting without naming it. */
   autoPause: boolean;
+  /** Queue a finished ride for Strava as soon as it is saved. */
+  autoUpload: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   units: 'metric',
   beeps: true,
   autoPause: true,
+  autoUpload: true,
 };
 
 const KEY = 'zwoft.settings';

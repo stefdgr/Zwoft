@@ -1,5 +1,17 @@
 export function downloadText(filename: string, text: string, mime = 'application/xml'): void {
-  const url = URL.createObjectURL(new Blob([text], { type: mime }));
+  downloadBlob(filename, new Blob([text], { type: mime }));
+}
+
+export function downloadBytes(
+  filename: string,
+  bytes: Uint8Array,
+  mime = 'application/octet-stream',
+): void {
+  downloadBlob(filename, new Blob([bytes as BlobPart], { type: mime }));
+}
+
+function downloadBlob(filename: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;

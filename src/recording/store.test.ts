@@ -13,6 +13,9 @@ import {
   finishRide,
   findActiveRide,
   finishStoredRide,
+  getAuth,
+  putAuth,
+  deleteAuth,
   getRide,
   getSamples,
   listRides,
@@ -101,5 +104,30 @@ describe('v1 → v2 upgrade', () => {
     await createRide(meta('r', 1));
     expect(await listWorkouts()).toHaveLength(1);
     expect(await listRides()).toHaveLength(1);
+  });
+});
+
+describe('v2 → v3 upgrade', () => {
+  it('keeps rides, samples and workouts and adds the auth store', async () => {
+    const v2 = await openDB('zwoft', 2, {
+      upgrade(d) {
+        d.createObjectStore('rides', { keyPath: 'id' });
+        d.createObjectStore('samples', { keyPath: ['rideId', 'chunk'] });
+        d.createObjectStore('workouts', { keyPath: 'id' });
+      },
+    });
+    await v2.put('rides', meta('old', 5));
+    await v2.put('samples', { rideId: 'old', chunk: 0, samples: [sample(0)] });
+    await v2.put('workouts', { id: 'w', name: 'W', source: 'user', blocks: [] });
+    v2.close();
+
+    expect((await listRides()).map((r) => r.id)).toEqual(['old']);
+    expect(await getSamples('old')).toHaveLength(1);
+    expect((await listWorkouts()).map((w) => w.id)).toEqual(['w']);
+    expect(await getAuth()).toBeUndefined();
+    await putAuth({ access_token: 'a', refresh_token: 'r', expires_at: 1 });
+    expect((await getAuth())?.refresh_token).toBe('r');
+    await deleteAuth();
+    expect(await getAuth()).toBeUndefined();
   });
 });

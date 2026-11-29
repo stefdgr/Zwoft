@@ -3,10 +3,14 @@ import { getSettings } from '../core/settings';
 import { summarize } from '../recording/metrics';
 import { discardRide, getRide, getSamples, renameRide } from '../recording/store';
 import type { RideMeta, RideSummary, Sample } from '../recording/types';
+import { encodeActivity } from '../export/fit';
+import { isStravaConfigured, queueAfterSave, queueUpload } from '../strava';
 import { RAMP_TEST_ID } from '../workout/builtin';
 import { fmtDate, fmtDuration, fmtKm, fmtKmh, fmtOpt } from './format';
 import { ConfirmDialog } from './Modal';
 import { RideChart } from './RideChart';
+import { downloadBytes } from './download';
+import { StravaChip, useStravaState } from './StravaChip';
 import { go } from './useHashRoute';
 
 /** Highest 60-sample mean power (undefined for rides shorter than a minute). */
@@ -26,6 +30,7 @@ export function SummaryScreen({ id }: { id: string }) {
   const [samples, setSamples] = useState<Sample[]>([]);
   const [name, setName] = useState('');
   const [confirm, setConfirm] = useState(false);
+  const strava = useStravaState(id, ride?.strava);
 
   useEffect(() => {
     void (async () => {
@@ -88,14 +93,32 @@ export function SummaryScreen({ id }: { id: string }) {
       )}
       <RideChart samples={samples} />
       <section className="card">
-        <p className="muted" data-testid="strava-placeholder">
-          Upload to Strava — coming in milestone 4.
-        </p>
+        <div className="row">
+          <StravaChip id={id} strava={strava} />
+          {isStravaConfigured() && (!strava || strava.status === 'pending') && (
+            <button
+              data-testid="upload-strava"
+              onClick={async () => {
+                await renameRide(id, name.trim() || ride.name);
+                await queueUpload(id);
+              }}
+            >
+              Upload to Strava
+            </button>
+          )}
+          <button
+            data-testid="download-fit"
+            onClick={() => void downloadFit(ride, samples, name, s.ftp)}
+          >
+            Download .FIT
+          </button>
+        </div>
         <div className="row">
           <button
             className="sel"
             onClick={async () => {
               await renameRide(id, name.trim() || ride.name);
+              await queueAfterSave(id);
               go('#/rides');
             }}
           >
@@ -120,4 +143,13 @@ export function SummaryScreen({ id }: { id: string }) {
       )}
     </div>
   );
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+function downloadFit(ride: RideMeta, samples: Sample[], name: string, ftp: number): void {
+  const d = new Date(ride.startedAt);
+  const stamp = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+  const bytes = encodeActivity({ ...ride, name: name.trim() || ride.name }, samples, { ftp });
+  downloadBytes(`zwoft-${stamp}.fit`, bytes);
 }

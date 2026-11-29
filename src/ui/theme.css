@@ -633,3 +633,15 @@ select {
   margin: 0;
   color: var(--text);
 }
+
+/* ---- Strava (milestone 4) ---- */
+.strava-chip {
+  color: var(--text);
+}
+.strava-chip a {
+  color: inherit;
+}
+ul.rides .strava-chip {
+  display: inline-block;
+  margin-top: 6px;
+}

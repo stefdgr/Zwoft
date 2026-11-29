@@ -1,10 +1,20 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { summarize } from './metrics';
 import type { Workout } from '../workout/model';
-import type { RideMeta, RideSummary, Sample } from './types';
+import type { RideMeta, RideSummary, Sample, StravaState } from './types';
 
 export const CHUNK_SIZE = 600;
-export const DB_VERSION = 2;
+export const DB_VERSION = 3;
+
+/** Strava tokens (single record under key `strava`). */
+export interface AuthRecord {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number; // epoch seconds
+  athlete?: { id: number; firstname?: string };
+  /** Set when the refresh token was rejected: the user must connect again. */
+  reconnect?: boolean;
+}
 
 interface SampleChunk {
   rideId: string;
@@ -16,6 +26,7 @@ interface ZwoftDB extends DBSchema {
   rides: { key: string; value: RideMeta };
   samples: { key: [string, number]; value: SampleChunk };
   workouts: { key: string; value: Workout };
+  auth: { key: string; value: AuthRecord };
 }
 
 /** The persistence surface the ride session needs (swappable in tests). */
@@ -38,6 +49,7 @@ function db(): Promise<IDBPDatabase<ZwoftDB>> {
         d.createObjectStore('samples', { keyPath: ['rideId', 'chunk'] });
       }
       if (oldVersion < 2) d.createObjectStore('workouts', { keyPath: 'id' });
+      if (oldVersion < 3) d.createObjectStore('auth');
     },
   });
   return dbPromise;
@@ -84,6 +96,17 @@ async function update(id: string, patch: Partial<RideMeta>): Promise<void> {
 export const finishRide = (id: string, summary: RideSummary, name?: string): Promise<void> =>
   update(id, { status: 'finished', summary, ...(name !== undefined ? { name } : {}) });
 
+/** Replace (or clear, with undefined) a ride's Strava upload state. */
+export async function setStrava(id: string, strava: StravaState | undefined): Promise<void> {
+  const d = await db();
+  const ride = await d.get('rides', id);
+  if (!ride) return;
+  const next = { ...ride };
+  if (strava) next.strava = strava;
+  else delete next.strava;
+  await d.put('rides', next);
+}
+
 export const renameRide = (id: string, name: string): Promise<void> => update(id, { name });
 
 export async function discardRide(id: string): Promise<void> {
@@ -119,4 +142,18 @@ export async function getWorkout(id: string): Promise<Workout | undefined> {
 
 export async function deleteWorkout(id: string): Promise<void> {
   await (await db()).delete('workouts', id);
+}
+
+// ---- Strava tokens (v3) ----
+
+export async function getAuth(): Promise<AuthRecord | undefined> {
+  return (await db()).get('auth', 'strava');
+}
+
+export async function putAuth(a: AuthRecord): Promise<void> {
+  await (await db()).put('auth', a, 'strava');
+}
+
+export async function deleteAuth(): Promise<void> {
+  await (await db()).delete('auth', 'strava');
 }
