@@ -47,7 +47,8 @@ a.btn {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 8px 16px;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px
+    max(16px, env(safe-area-inset-left));
   background: var(--surface);
 }
 .topbar h1 {
@@ -97,7 +98,8 @@ a.btn {
 }
 main {
   flex: 1;
-  padding: 16px;
+  padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom))
+    max(16px, env(safe-area-inset-left));
 }
 .cards {
   display: grid;
@@ -623,10 +625,123 @@ select {
   .topbar nav {
     order: 3;
     flex: 1 1 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .topbar nav a {
+    flex: 1 0 auto;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  .topbar {
+    gap: 4px 8px;
+  }
+  .pill {
+    padding: 0 8px;
+  }
+}
+.topbar nav[hidden] {
+  display: none;
+}
+.topbar nav {
+  flex-wrap: nowrap;
+}
+.topbar nav a {
+  white-space: nowrap;
+}
+.more-btn {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+/* Focus mode: slim bar while riding (dots + menu button). */
+.topbar.slim {
+  padding-top: max(0px, env(safe-area-inset-top));
+  padding-bottom: 0;
+  gap: 4px;
+  justify-content: flex-end;
+}
+.topbar.slim h1,
+.topbar.slim .pill-label {
+  display: none;
+}
+.topbar.slim .pill {
+  min-width: 36px;
+  padding: 0 10px;
+  justify-content: center;
+}
+.topbar.slim button {
+  min-height: 40px;
+}
+.pill {
+  min-width: 0;
+}
+.chart.fill {
+  height: 256px;
+}
+.fs-btn {
+  margin-left: auto;
+}
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  margin: 0 0 12px;
+}
+.rides > li > .row {
+  margin: 4px 0 8px;
+}
+
+/* Controls and chart toggle share one line in landscape. */
+.ctl-row {
+  display: contents;
+}
+
+/* Ride screen fits the viewport in landscape: the chart takes the remaining space. */
+@media (orientation: landscape) {
+  .app.fit {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .app.fit main {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: auto;
+    padding-top: 8px;
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
+  }
+  .app.fit .ride {
     flex: 1;
-    padding: 0 6px;
+    min-height: 0;
+    gap: 8px;
+  }
+  .app.fit .ride > * {
+    flex: none;
+  }
+  .app.fit .ride > .chart.fill {
+    flex: 1 1 0;
+    min-height: 120px;
+    height: auto;
+  }
+  .ctl-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+  .ctl-row .chart-toggle {
+    flex-wrap: nowrap;
+    margin: 0;
+  }
+  .fs-btn {
+    margin-left: 0;
+  }
+  .app.fit .topbar:not(.slim) {
+    padding-top: max(4px, env(safe-area-inset-top));
+    padding-bottom: 4px;
   }
 }
 .card h3.wc-title {
@@ -644,4 +759,114 @@ select {
 ul.rides .strava-chip {
   display: inline-block;
   margin-top: 6px;
+}
+
+/* Short landscape screens (e.g. 1024×600): compact tiles so everything fits. */
+@media (orientation: landscape) and (max-height: 700px) {
+  .topbar.slim .pill {
+    min-height: 36px;
+  }
+  .topbar.slim button {
+    min-height: 36px;
+  }
+  .app.fit .ride .tile {
+    padding: 6px 12px;
+  }
+  .app.fit .ride .tile small {
+    font-size: 0.75rem;
+  }
+  .app.fit .ride .tile .big + small {
+    min-height: 0;
+  }
+  .app.fit .ride .tile .big,
+  .app.fit .ride.workout .tile.wk-tile .big,
+  .app.fit .ride.workout .tile .big {
+    font-size: clamp(2rem, 8vh, 4rem);
+    line-height: 1;
+  }
+  .app.fit .ride .tile .mid,
+  .app.fit .ride.workout .tile .mid {
+    font-size: clamp(1.1rem, 3.6vh, 1.6rem);
+    line-height: 1.15;
+  }
+  .app.fit .ride.workout .tile.small-tile {
+    padding: 4px 12px;
+  }
+  .app.fit .ride .controls .ctl,
+  .app.fit .ride .seg .ctl {
+    min-height: 48px;
+  }
+  .app.fit .ride.workout .profile.bar {
+    height: 40px;
+  }
+  .app.fit .ride .interval-bar {
+    padding: 6px 12px;
+  }
+  .app.fit .ride .ib-head {
+    margin-bottom: 2px;
+  }
+}
+
+/* Phones in portrait: compact tiles so tiles + controls fit above the fold (chart below). */
+@media (orientation: portrait) and (max-width: 600px) {
+  .ride {
+    gap: 8px;
+  }
+  .ride-tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ride .tile {
+    padding: 6px 12px;
+  }
+  .ride .tile.big-tile,
+  .ride.workout .tile.wk-tile {
+    grid-column: span 3;
+  }
+  .ride .tile.big-tile:first-child {
+    grid-column: 1 / -1;
+  }
+  .ride.workout .tile.wk-next {
+    grid-column: 1 / -1;
+  }
+  .ride .tile.small-tile,
+  .ride.workout .tile.small-tile {
+    grid-column: span 2;
+    padding: 4px 10px;
+  }
+  .ride .tile small {
+    font-size: 0.75rem;
+  }
+  .ride .tile .big + small {
+    min-height: 0;
+  }
+  .ride .tile .big,
+  .ride.workout .tile.wk-tile .big {
+    font-size: clamp(2.4rem, min(12vw, 8vh), 4.5rem);
+    line-height: 1;
+  }
+  .ride .tile .mid {
+    font-size: clamp(1.1rem, 5.4vw, 1.5rem);
+    line-height: 1.15;
+  }
+  .ride.workout .tile.wk-next .mid {
+    font-size: 1.1rem;
+  }
+  .ride .interval-bar {
+    padding: 6px 12px;
+  }
+  .ride.workout .profile.bar {
+    height: 48px;
+  }
+  .ride .controls {
+    gap: 8px;
+  }
+  .ride .controls .ctl,
+  .ride .seg .ctl {
+    min-height: 48px;
+    min-width: 56px;
+  }
+  .ride .controls button.ctl {
+    padding: 0 10px;
+  }
 }

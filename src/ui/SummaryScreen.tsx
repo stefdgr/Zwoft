@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { getSettings } from '../core/settings';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { getSettings, subscribeSettings, updateSettings } from '../core/settings';
 import { summarize } from '../recording/metrics';
 import { discardRide, getRide, getSamples, renameRide } from '../recording/store';
 import type { RideMeta, RideSummary, Sample } from '../recording/types';
@@ -31,6 +31,7 @@ export function SummaryScreen({ id }: { id: string }) {
   const [name, setName] = useState('');
   const [confirm, setConfirm] = useState(false);
   const strava = useStravaState(id, ride?.strava);
+  const ftpNow = useSyncExternalStore(subscribeSettings, () => getSettings().ftp);
 
   useEffect(() => {
     void (async () => {
@@ -87,8 +88,18 @@ export function SummaryScreen({ id }: { id: string }) {
       </section>
       {best1min !== undefined && (
         <section className="card" data-testid="ramp-result">
-          <strong>Estimated FTP: {Math.round(best1min * 0.75)} W</strong>
-          <p className="muted">75 % of your best 1-minute power ({Math.round(best1min)} W).</p>
+          <strong>Estimated FTP: {Math.round(best1min * 0.75)} W (75 % of best 1-min power)</strong>
+          <p className="muted">Best 1-minute power: {Math.round(best1min)} W.</p>
+          <div className="row">
+            <button
+              className="sel"
+              data-testid="set-ftp"
+              onClick={() => updateSettings({ ftp: Math.round(best1min * 0.75) })}
+            >
+              Set as my FTP
+            </button>
+            {ftpNow === Math.round(best1min * 0.75) && <span className="muted">FTP is set.</span>}
+          </div>
         </section>
       )}
       <RideChart samples={samples} />

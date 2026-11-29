@@ -11,6 +11,8 @@ export interface Settings {
   autoPause: boolean;
   /** Queue a finished ride for Strava as soon as it is saved. */
   autoUpload: boolean;
+  /** Ride-screen power tile: 3 s rolling average or the latest instantaneous value. */
+  powerDisplay: '3s' | 'instant';
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   beeps: true,
   autoPause: true,
   autoUpload: true,
+  powerDisplay: '3s',
 };
 
 const KEY = 'zwoft.settings';

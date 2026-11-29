@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useReducer, useState } from 'react';
 import { getTrainer } from '../core/devices';
 import { handleStravaCallback, loadAuthState, startUploader } from '../strava';
 import { installLifecycle, session } from '../recording/session';
+import './install';
 import { ConnPill } from './ConnPill';
 import { DevicesScreen } from './DevicesScreen';
 import { RecoveryDialog } from './RecoveryDialog';
@@ -29,6 +30,13 @@ if (import.meta.env.DEV) {
 
 export function App() {
   const route = useHashRoute();
+  const [, force] = useReducer((n: number) => n + 1, 0);
+  const [navOpen, setNavOpen] = useState(false);
+  useEffect(() => session.subscribe((e) => e === 'state' && force()), []);
+  useEffect(() => setNavOpen(false), [route.name]);
+  // Focus mode: while a ride is running the top bar collapses to dots + "⋯".
+  const riding = session.state === 'running';
+  const slim = riding && route.name === 'ride' && !navOpen;
   useEffect(installLifecycle, []);
   useEffect(() => {
     void handleStravaCallback()
@@ -37,10 +45,10 @@ export function App() {
       .catch(() => undefined);
   }, []);
   return (
-    <div className="app">
-      <header className="topbar">
+    <div className={`app ${route.name === 'ride' ? 'fit' : ''}`}>
+      <header className={`topbar ${slim ? 'slim' : ''}`}>
         <h1>Zwoft</h1>
-        <nav>
+        <nav hidden={slim}>
           {NAV.map(([name, href, label]) => (
             <a
               key={name}
@@ -59,6 +67,17 @@ export function App() {
         </nav>
         <ConnPill label="Trainer" source="trainer" />
         <ConnPill label="HR" source="hrm" />
+        {riding && route.name === 'ride' && (
+          <button
+            className="more-btn"
+            aria-label="Menu"
+            aria-expanded={navOpen}
+            data-testid="nav-more"
+            onClick={() => setNavOpen((o) => !o)}
+          >
+            ⋯
+          </button>
+        )}
       </header>
       <main>
         {route.name === 'ride' && <RideScreen workoutId={route.params?.workout} />}

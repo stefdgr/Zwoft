@@ -1,6 +1,6 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { getTrainer, setTrainer } from '../core/devices';
-import { getSettings } from '../core/settings';
+import { getSettings, subscribeSettings } from '../core/settings';
 import { avg, latest } from '../core/telemetry';
 import { hrZone, powerZone } from '../core/zones';
 import { FtmsTrainer } from '../ble/ftmsTrainer';
@@ -66,6 +66,18 @@ export function RideScreen({ workoutId }: { workoutId?: string }) {
   const [recent, setRecent] = useState(true);
   const [msg, setMsg] = useState('');
   const [pending, setPending] = useState<Workout | null>(null);
+  const powerDisplay = useSyncExternalStore(subscribeSettings, () => getSettings().powerDisplay);
+  const [fullscreen, setFullscreen] = useState(() => !!document.fullscreenElement);
+  useEffect(() => {
+    const on = () => setFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', on);
+    return () => document.removeEventListener('fullscreenchange', on);
+  }, []);
+  const canFullscreen = document.fullscreenEnabled && !!document.documentElement.requestFullscreen;
+  const toggleFullscreen = () => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    else void document.documentElement.requestFullscreen().catch(() => undefined);
+  };
   const refs = useRef<TileRefs>({});
   const reg = (k: string) => (el: HTMLElement | null) => {
     refs.current[k] = el;
@@ -109,7 +121,12 @@ export function RideScreen({ workoutId }: { workoutId?: string }) {
     const r = refs.current;
     const now = performance.now();
     const st = getSettings();
-    const p = avg('power', 3000, now);
+    const p =
+      st.powerDisplay === 'instant'
+        ? latest.power !== null && now - latest.tPower <= 3000
+          ? latest.power
+          : null
+        : avg('power', 3000, now);
     put(r.power, p === null ? '–' : String(Math.round(p)));
     zone(r.powerTile, p === null ? null : powerZone(p, st.ftp));
     const hrOk = latest.hr !== null && now - latest.tHr <= 5000;
@@ -191,6 +208,31 @@ export function RideScreen({ workoutId }: { workoutId?: string }) {
   const showControls = active && !!trainer && (canSim || canErg);
   const ergMode = free.mode === 'erg';
 
+  // Desktop shortcuts: Space pause/resume, ←/→ intensity or grade/ERG −/+, S skip.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return;
+      const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+      if (e.key === ' ' || e.code === 'Space') {
+        if (t && /^(BUTTON|A)$/.test(t.tagName)) return; // the focused control handles Space itself
+        if (session.state === 'running') session.pause();
+        else if (session.state === 'paused') session.resume();
+        else return;
+      } else if (dir && active) {
+        if (engine) engine.adjustIntensity(dir * 0.05);
+        else if (free.mode === 'erg') free.adjustTarget(dir * 5);
+        else free.adjustGrade(dir * 0.5);
+      } else if ((e.key === 's' || e.key === 'S') && active && engine) {
+        engine.skip(session.movingS);
+      } else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, engine, free]);
+
   return (
     <div className={`ride ${engine || pending ? 'workout' : ''}`} data-testid="ride-screen">
       {reconnecting && (
@@ -240,7 +282,7 @@ export function RideScreen({ workoutId }: { workoutId?: string }) {
 
       <div className="ride-tiles">
         <div className="tile power big-tile" ref={reg('powerTile')}>
-          <small>Power (3 s) · W</small>
+          <small>{powerDisplay === 'instant' ? 'Power · W' : 'Power (3 s) · W'}</small>
           <div className="big" ref={reg('power')} data-testid="tile-power">
             –
           </div>
@@ -301,105 +343,127 @@ export function RideScreen({ workoutId }: { workoutId?: string }) {
         </div>
       )}
 
-      <div className="controls">
-        {!active ? (
-          <button className="sel ctl" onClick={startRide} data-testid="start">
-            {pending ? 'Start workout' : 'Start'}
-          </button>
-        ) : (
-          <>
-            {state === 'running' ? (
-              <button className="ctl" onClick={() => session.pause()}>
-                Pause
+      <div className="ctl-row">
+        <div className="controls">
+          {!active ? (
+            <button className="sel ctl" onClick={startRide} data-testid="start">
+              {pending ? 'Start workout' : 'Start'}
+            </button>
+          ) : (
+            <>
+              {state === 'running' ? (
+                <button className="ctl" onClick={() => session.pause()}>
+                  Pause
+                </button>
+              ) : (
+                <button className="sel ctl" onClick={() => session.resume()}>
+                  Resume
+                </button>
+              )}
+              <button className="danger ctl" onClick={() => setConfirmFinish(true)}>
+                Finish
               </button>
-            ) : (
-              <button className="sel ctl" onClick={() => session.resume()}>
-                Resume
-              </button>
-            )}
-            <button className="danger ctl" onClick={() => setConfirmFinish(true)}>
-              Finish
-            </button>
-          </>
-        )}
-        {engine && active && (
-          <>
-            <button className="ctl" onClick={() => engine.back(session.movingS)} data-testid="back">
-              Back
-            </button>
-            <button className="ctl" onClick={() => engine.skip(session.movingS)} data-testid="skip">
-              Skip
-            </button>
-            <span className="seg" data-testid="intensity-controls">
+            </>
+          )}
+          {engine && active && (
+            <>
               <button
                 className="ctl"
-                aria-label="Intensity down"
-                onClick={() => engine.adjustIntensity(-0.05)}
+                onClick={() => engine.back(session.movingS)}
+                data-testid="back"
+              >
+                Back
+              </button>
+              <button
+                className="ctl"
+                onClick={() => engine.skip(session.movingS)}
+                data-testid="skip"
+              >
+                Skip
+              </button>
+              <span className="seg" data-testid="intensity-controls">
+                <button
+                  className="ctl"
+                  aria-label="Intensity down"
+                  onClick={() => engine.adjustIntensity(-0.05)}
+                >
+                  −
+                </button>
+                <span className="readout" ref={reg('intensity')} data-testid="intensity">
+                  {Math.round(engine.intensity * 100)} %
+                </span>
+                <button
+                  className="ctl"
+                  aria-label="Intensity up"
+                  onClick={() => engine.adjustIntensity(0.05)}
+                >
+                  +
+                </button>
+              </span>
+            </>
+          )}
+          {!engine && showControls && canSim && canErg && (
+            <span className="seg">
+              <button
+                className={`ctl ${!ergMode ? 'sel' : ''}`}
+                onClick={() => free.setMode('sim')}
+              >
+                SIM
+              </button>
+              <button className={`ctl ${ergMode ? 'sel' : ''}`} onClick={() => free.setMode('erg')}>
+                ERG
+              </button>
+            </span>
+          )}
+          {!engine && showControls && canSim && !ergMode && (
+            <span className="seg" data-testid="grade-controls">
+              <button
+                className="ctl"
+                aria-label="Grade down"
+                onClick={() => free.adjustGrade(-0.5)}
               >
                 −
               </button>
-              <span className="readout" ref={reg('intensity')} data-testid="intensity">
-                {Math.round(engine.intensity * 100)} %
-              </span>
-              <button
-                className="ctl"
-                aria-label="Intensity up"
-                onClick={() => engine.adjustIntensity(0.05)}
-              >
+              <span className="readout">{free.grade.toFixed(1)} %</span>
+              <button className="ctl" aria-label="Grade up" onClick={() => free.adjustGrade(0.5)}>
                 +
               </button>
             </span>
-          </>
-        )}
-        {!engine && showControls && canSim && canErg && (
-          <span className="seg">
-            <button className={`ctl ${!ergMode ? 'sel' : ''}`} onClick={() => free.setMode('sim')}>
-              SIM
-            </button>
-            <button className={`ctl ${ergMode ? 'sel' : ''}`} onClick={() => free.setMode('erg')}>
-              ERG
-            </button>
-          </span>
-        )}
-        {!engine && showControls && canSim && !ergMode && (
-          <span className="seg" data-testid="grade-controls">
-            <button className="ctl" aria-label="Grade down" onClick={() => free.adjustGrade(-0.5)}>
-              −
-            </button>
-            <span className="readout">{free.grade.toFixed(1)} %</span>
-            <button className="ctl" aria-label="Grade up" onClick={() => free.adjustGrade(0.5)}>
-              +
-            </button>
-          </span>
-        )}
-        {!engine && showControls && canErg && ergMode && (
-          <span className="seg" data-testid="erg-controls">
-            <button className="ctl" onClick={() => free.adjustTarget(-25)}>
-              −25
-            </button>
-            <button className="ctl" onClick={() => free.adjustTarget(-5)}>
-              −5
-            </button>
-            <span className="readout">{free.target} W</span>
-            <button className="ctl" onClick={() => free.adjustTarget(5)}>
-              +5
-            </button>
-            <button className="ctl" onClick={() => free.adjustTarget(25)}>
-              +25
-            </button>
-          </span>
-        )}
-      </div>
+          )}
+          {!engine && showControls && canErg && ergMode && (
+            <span className="seg" data-testid="erg-controls">
+              <button className="ctl" onClick={() => free.adjustTarget(-25)}>
+                −25
+              </button>
+              <button className="ctl" onClick={() => free.adjustTarget(-5)}>
+                −5
+              </button>
+              <span className="readout">{free.target} W</span>
+              <button className="ctl" onClick={() => free.adjustTarget(5)}>
+                +5
+              </button>
+              <button className="ctl" onClick={() => free.adjustTarget(25)}>
+                +25
+              </button>
+            </span>
+          )}
+        </div>
 
-      <div className="row chart-toggle">
-        <button className={recent ? 'sel' : ''} onClick={() => setRecent(true)}>
-          Last 10 min
-        </button>
-        <button className={!recent ? 'sel' : ''} onClick={() => setRecent(false)}>
-          Whole ride
-        </button>
+        <div className="row chart-toggle">
+          <button className={recent ? 'sel' : ''} onClick={() => setRecent(true)}>
+            Last 10 min
+          </button>
+          <button className={!recent ? 'sel' : ''} onClick={() => setRecent(false)}>
+            Whole ride
+          </button>
+          {canFullscreen && (
+            <button className="fs-btn" onClick={toggleFullscreen} data-testid="fullscreen">
+              {fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            </button>
+          )}
+        </div>
       </div>
-      <RideChart recent={recent} />
+      <RideChart recent={recent} fill />
 
       {confirmFinish && (
         <ConfirmDialog

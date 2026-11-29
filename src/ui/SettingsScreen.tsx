@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { connect, disconnect, getAuthState, isStravaConfigured, subscribeAuth } from '../strava';
+import { promptInstall, useCanInstall } from './install';
 import { getSettings, subscribeSettings, updateSettings, type Settings } from '../core/settings';
 
 type NumKey = 'ftp' | 'weightKg' | 'bikeKg' | 'maxHr';
@@ -28,6 +29,7 @@ function NumField({ k, label }: { k: NumKey; label: string }) {
 
 export function SettingsScreen() {
   const s = useSyncExternalStore(subscribeSettings, getSettings);
+  const canInstall = useCanInstall();
   return (
     <section className="card" data-testid="settings">
       <h2>Settings</h2>
@@ -45,6 +47,26 @@ export function SettingsScreen() {
         />
         <span>Auto-pause in free ride</span>
       </label>
+      <label className="row">
+        <span className="field-label">Power display</span>
+        <select
+          value={s.powerDisplay}
+          aria-label="Power display"
+          onChange={(e) =>
+            updateSettings({ powerDisplay: e.target.value === 'instant' ? 'instant' : '3s' })
+          }
+        >
+          <option value="3s">3 s average</option>
+          <option value="instant">Instantaneous</option>
+        </select>
+      </label>
+      {canInstall && (
+        <div className="row">
+          <button className="sel" data-testid="install-app" onClick={() => void promptInstall()}>
+            Install app
+          </button>
+        </div>
+      )}
       <StravaSettings autoUpload={s.autoUpload} />
     </section>
   );

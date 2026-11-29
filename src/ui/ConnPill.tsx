@@ -24,9 +24,13 @@ export function ConnPill({ label, source }: { label: string; source: Source }) {
   }, [source]);
 
   return (
-    <span className={`pill ${state}`} title={state}>
+    <span
+      className={`pill ${state}`}
+      title={`${label}: ${state}`}
+      aria-label={`${label}: ${state}`}
+    >
       <span className="dot" />
-      {label}
+      <span className="pill-label">{label}</span>
     </span>
   );
 }
