@@ -1,21 +1,30 @@
 import { useEffect } from 'react';
-import { installLifecycle } from '../recording/session';
+import { getTrainer } from '../core/devices';
+import { installLifecycle, session } from '../recording/session';
 import { ConnPill } from './ConnPill';
 import { DevicesScreen } from './DevicesScreen';
 import { RecoveryDialog } from './RecoveryDialog';
 import { RideScreen } from './RideScreen';
 import { RidesScreen } from './RidesScreen';
 import { SettingsScreen } from './SettingsScreen';
+import { BuilderScreen } from './BuilderScreen';
 import { StressScreen } from './StressScreen';
 import { SummaryScreen } from './SummaryScreen';
+import { WorkoutsScreen } from './WorkoutsScreen';
 import { useHashRoute, type RouteName } from './useHashRoute';
 
 const NAV: [RouteName, string, string][] = [
   ['ride', '#/ride', 'Ride'],
+  ['workouts', '#/workouts', 'Workouts'],
   ['rides', '#/rides', 'Rides'],
   ['devices', '#/devices', 'Devices'],
   ['settings', '#/settings', 'Settings'],
 ];
+
+if (import.meta.env.DEV) {
+  // Test hook for the Playwright check (dev server only).
+  (window as unknown as { __zwoft: unknown }).__zwoft = { getTrainer, session };
+}
 
 export function App() {
   const route = useHashRoute();
@@ -30,7 +39,9 @@ export function App() {
               key={name}
               href={href}
               className={
-                route.name === name || (name === 'rides' && route.name === 'summary')
+                route.name === name ||
+                (name === 'rides' && route.name === 'summary') ||
+                (name === 'workouts' && route.name === 'builder')
                   ? 'active'
                   : ''
               }
@@ -43,7 +54,9 @@ export function App() {
         <ConnPill label="HR" source="hrm" />
       </header>
       <main>
-        {route.name === 'ride' && <RideScreen />}
+        {route.name === 'ride' && <RideScreen workoutId={route.params?.workout} />}
+        {route.name === 'workouts' && <WorkoutsScreen />}
+        {route.name === 'builder' && <BuilderScreen id={route.id} key={route.id ?? 'new'} />}
         {route.name === 'rides' && <RidesScreen />}
         {route.name === 'summary' && <SummaryScreen id={route.id!} key={route.id} />}
         {route.name === 'devices' && <DevicesScreen />}

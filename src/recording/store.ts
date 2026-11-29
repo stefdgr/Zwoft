@@ -1,8 +1,10 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { summarize } from './metrics';
+import type { Workout } from '../workout/model';
 import type { RideMeta, RideSummary, Sample } from './types';
 
 export const CHUNK_SIZE = 600;
+export const DB_VERSION = 2;
 
 interface SampleChunk {
   rideId: string;
@@ -13,6 +15,7 @@ interface SampleChunk {
 interface ZwoftDB extends DBSchema {
   rides: { key: string; value: RideMeta };
   samples: { key: [string, number]; value: SampleChunk };
+  workouts: { key: string; value: Workout };
 }
 
 /** The persistence surface the ride session needs (swappable in tests). */
@@ -27,10 +30,14 @@ export interface RideStore {
 let dbPromise: Promise<IDBPDatabase<ZwoftDB>> | null = null;
 
 function db(): Promise<IDBPDatabase<ZwoftDB>> {
-  dbPromise ??= openDB<ZwoftDB>('zwoft', 1, {
-    upgrade(d) {
-      d.createObjectStore('rides', { keyPath: 'id' });
-      d.createObjectStore('samples', { keyPath: ['rideId', 'chunk'] });
+  dbPromise ??= openDB<ZwoftDB>('zwoft', DB_VERSION, {
+    upgrade(d, oldVersion) {
+      // Each step only adds stores, so existing data survives every upgrade path.
+      if (oldVersion < 1) {
+        d.createObjectStore('rides', { keyPath: 'id' });
+        d.createObjectStore('samples', { keyPath: ['rideId', 'chunk'] });
+      }
+      if (oldVersion < 2) d.createObjectStore('workouts', { keyPath: 'id' });
     },
   });
   return dbPromise;
@@ -94,4 +101,22 @@ export async function findActiveRide(): Promise<RideMeta | undefined> {
 /** Finish a stored ride that is not loaded in the session (recovery → "Finish & save"). */
 export async function finishStoredRide(id: string, ftp: number): Promise<void> {
   await finishRide(id, summarize(await getSamples(id), ftp));
+}
+
+// ---- workouts (v2) ----
+
+export async function putWorkout(w: Workout): Promise<void> {
+  await (await db()).put('workouts', w);
+}
+
+export async function listWorkouts(): Promise<Workout[]> {
+  return (await db()).getAll('workouts');
+}
+
+export async function getWorkout(id: string): Promise<Workout | undefined> {
+  return (await db()).get('workouts', id);
+}
+
+export async function deleteWorkout(id: string): Promise<void> {
+  await (await db()).delete('workouts', id);
 }

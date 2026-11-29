@@ -13,7 +13,12 @@ import { acquireWakeLock, releaseWakeLock } from './wakeLock';
 export type SessionState = 'idle' | 'running' | 'paused' | 'finished';
 export type SessionEvent = 'state' | 'tick';
 export type StartOptions =
-  { mode: 'free' } | { mode: 'workout'; workout: { id: string; name: string } };
+  | { mode: 'free' }
+  | {
+      mode: 'workout';
+      workout: { id: string; name: string };
+      controller: RideController;
+    };
 
 export interface Inputs {
   power?: number;
@@ -85,6 +90,11 @@ export class RideSession {
     this.listeners.forEach((cb) => cb(e));
   }
 
+  /** The active controller (free ride, or a workout engine). */
+  get activeController(): RideController {
+    return this.controller;
+  }
+
   get movingS(): number {
     return this.samples.length;
   }
@@ -98,6 +108,7 @@ export class RideSession {
     this.rideId = crypto.randomUUID();
     this.name = opts.mode === 'workout' ? opts.workout.name : 'Zwoft — Free ride';
     if (opts.mode === 'free') this.free.reset();
+    else this.controller = opts.controller;
     const meta: RideMeta = {
       id: this.rideId,
       startedAt: this.startedAt,
@@ -285,6 +296,7 @@ export class RideSession {
       distance: this.bike.distance,
       grade,
       targetPower: out?.targetPower,
+      stepIndex: out?.stepIndex,
     };
     this.samples.push(sample);
     this.metrics.add(sample);

@@ -1,9 +1,14 @@
 import 'fake-indexeddb/auto';
+import { openDB } from 'idb';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   CHUNK_SIZE,
   closeDb,
   createRide,
+  deleteWorkout,
+  getWorkout,
+  listWorkouts,
+  putWorkout,
   discardRide,
   finishRide,
   findActiveRide,
@@ -67,5 +72,34 @@ describe('store', () => {
     expect((await getRide('new'))?.name).toBe('Named');
     expect((await listRides('finished')).length).toBe(2);
     expect(await findActiveRide()).toBeUndefined();
+  });
+});
+
+describe('v1 → v2 upgrade', () => {
+  it('keeps existing rides and samples and adds the workouts store', async () => {
+    const v1 = await openDB('zwoft', 1, {
+      upgrade(d) {
+        d.createObjectStore('rides', { keyPath: 'id' });
+        d.createObjectStore('samples', { keyPath: ['rideId', 'chunk'] });
+      },
+    });
+    await v1.put('rides', meta('old', 5));
+    await v1.put('samples', { rideId: 'old', chunk: 0, samples: [sample(0), sample(1)] });
+    v1.close();
+
+    expect((await listRides()).map((r) => r.id)).toEqual(['old']);
+    expect(await getSamples('old')).toHaveLength(2);
+    expect(await listWorkouts()).toEqual([]);
+    const w = { id: 'w1', name: 'W', source: 'user' as const, blocks: [] };
+    await putWorkout(w);
+    expect(await getWorkout('w1')).toEqual(w);
+    await deleteWorkout('w1');
+    expect(await listWorkouts()).toEqual([]);
+  });
+  it('fresh installs get all stores', async () => {
+    await putWorkout({ id: 'a', name: 'A', source: 'user', blocks: [] });
+    await createRide(meta('r', 1));
+    expect(await listWorkouts()).toHaveLength(1);
+    expect(await listRides()).toHaveLength(1);
   });
 });

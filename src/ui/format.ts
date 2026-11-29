@@ -13,3 +13,15 @@ export const fmtDate = (ts: number): string =>
   new Date(ts).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 export const fmtOpt = (v: number | undefined, digits = 0): string =>
   v === undefined ? '–' : v.toFixed(digits);
+
+/** "mm:ss" (or "h:mm:ss") → seconds; a bare number is minutes. NaN when invalid. */
+export function parseDuration(text: string): number {
+  const t = text.trim();
+  if (!t) return NaN;
+  const parts = t.split(':').map((p) => Number(p));
+  if (parts.some((n) => !Number.isFinite(n) || n < 0)) return NaN;
+  if (parts.length === 1) return Math.round(parts[0]! * 60);
+  if (parts.length === 2) return Math.round(parts[0]! * 60 + parts[1]!);
+  if (parts.length === 3) return Math.round(parts[0]! * 3600 + parts[1]! * 60 + parts[2]!);
+  return NaN;
+}

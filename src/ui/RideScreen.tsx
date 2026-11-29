@@ -6,10 +6,15 @@ import { hrZone, powerZone } from '../core/zones';
 import { FtmsTrainer } from '../ble/ftmsTrainer';
 import { SimTrainer } from '../sim/simTrainer';
 import { session } from '../recording/session';
+import { WorkoutEngine } from '../workout/engine';
+import { beep, primeAudio } from '../workout/beep';
+import { getWorkoutById } from '../workout/library';
+import { totalDuration, type Workout } from '../workout/model';
 import { wakeLockSupported } from '../recording/wakeLock';
 import { fmtDuration, fmtKm, fmtKmh } from './format';
 import { BT_UNAVAILABLE, connectError, useHrm, useRaf, useTrainer } from './hooks';
 import { ConfirmDialog } from './Modal';
+import { ProfileSvg, VIEW_W } from './ProfileSvg';
 import { RideChart } from './RideChart';
 import { go } from './useHashRoute';
 
@@ -25,6 +30,10 @@ function zone(el: HTMLElement | null | undefined, z: number | null): void {
     if (v) el.dataset.zone = v;
     else delete el.dataset.zone;
   }
+}
+
+function setAttr(el: Element | null | undefined, name: string, v: string): void {
+  if (el && el.getAttribute(name) !== v) el.setAttribute(name, v);
 }
 
 function useSessionState() {
@@ -48,7 +57,7 @@ const SMALL_TILES = [
   ['kj', 'Energy · kJ', '0'],
 ] as const;
 
-export function RideScreen() {
+export function RideScreen({ workoutId }: { workoutId?: string }) {
   const { state, autoPaused } = useSessionState();
   const { device: trainer, state: tState } = useTrainer();
   const { state: hState } = useHrm();
@@ -56,9 +65,37 @@ export function RideScreen() {
   const [confirmFinish, setConfirmFinish] = useState(false);
   const [recent, setRecent] = useState(true);
   const [msg, setMsg] = useState('');
+  const [pending, setPending] = useState<Workout | null>(null);
   const refs = useRef<TileRefs>({});
   const reg = (k: string) => (el: HTMLElement | null) => {
     refs.current[k] = el;
+  };
+
+  const engine =
+    session.activeController instanceof WorkoutEngine ? session.activeController : null;
+  const idle = state !== 'running' && state !== 'paused';
+  useEffect(() => {
+    let cancelled = false;
+    if (!workoutId || !idle) {
+      setPending(null);
+      return;
+    }
+    void getWorkoutById(workoutId).then((w) => !cancelled && setPending(w ?? null));
+    return () => {
+      cancelled = true;
+    };
+  }, [workoutId, idle]);
+
+  const startRide = () => {
+    if (!pending) return session.start({ mode: 'free' });
+    primeAudio();
+    const eng = new WorkoutEngine(pending, { ftp: getSettings().ftp });
+    eng.onBeep((f) => getSettings().beeps && beep(f, f > 1000 ? 160 : 80));
+    session.start({
+      mode: 'workout',
+      workout: { id: pending.id, name: pending.name },
+      controller: eng,
+    });
   };
 
   const caps = trainer?.capabilities;
@@ -87,6 +124,48 @@ export function RideScreen() {
     put(r.avg, m.avgPower === undefined ? '–' : String(Math.round(m.avgPower)));
     put(r.np, m.np === undefined ? '–' : String(Math.round(m.np)));
     put(r.kj, String(Math.round(m.kj)));
+
+    const eng = session.activeController;
+    if (eng instanceof WorkoutEngine) {
+      const el = session.movingS;
+      const ws = eng.status(el);
+      const out = eng.peek(el);
+      const total = Math.max(1, eng.total);
+      const at = ws.done ? total : ws.step.start + ws.stepElapsed;
+      put(r.stepLeft, ws.done ? '–' : fmtDuration(Math.ceil(ws.stepRemaining)));
+      put(r.stepName, ws.done ? 'Workout complete' : ws.step.label);
+      put(r.target, out.targetPower === undefined ? '–' : String(out.targetPower));
+      put(
+        r.vs,
+        out.targetPower === undefined || p === null
+          ? ''
+          : `${Math.round(p) - out.targetPower >= 0 ? '+' : '−'}${Math.abs(Math.round(p) - out.targetPower)} W vs target`,
+      );
+      const nx = ws.next;
+      put(
+        r.next,
+        ws.done
+          ? 'Free ride — finish when you are ready'
+          : nx
+            ? `Next: ${fmtDuration(nx.duration)} ${
+                nx.free
+                  ? 'free ride'
+                  : `@ ${eng.stepWatts(nx.from)}${nx.to !== nx.from ? `→${eng.stepWatts(nx.to)}` : ''} W`
+              }`
+            : 'Last step',
+      );
+      put(r.intensity, `${Math.round(eng.intensity * 100)} %`);
+      put(r.remaining, fmtDuration(ws.totalRemaining));
+      setAttr(r.hl, 'x', String(((ws.done ? total : ws.step.start) / total) * VIEW_W));
+      setAttr(r.hl, 'width', String(ws.done ? 0 : (ws.step.duration / total) * VIEW_W));
+      setAttr(r.cursor, 'x1', String((at / total) * VIEW_W));
+      setAttr(r.cursor, 'x2', String((at / total) * VIEW_W));
+      const toast = r.toast;
+      if (toast) {
+        put(toast, ws.message ?? '');
+        toast.hidden = !ws.message;
+      }
+    }
   });
 
   const connectReal = async () => {
@@ -113,7 +192,7 @@ export function RideScreen() {
   const ergMode = free.mode === 'erg';
 
   return (
-    <div className="ride" data-testid="ride-screen">
+    <div className={`ride ${engine || pending ? 'workout' : ''}`} data-testid="ride-screen">
       {reconnecting && (
         <div className="banner" role="status">
           Reconnecting {tState === 'reconnecting' ? 'trainer' : 'heart-rate monitor'}…
@@ -128,13 +207,61 @@ export function RideScreen() {
         </span>
       )}
 
+      {(engine || pending) && (
+        <section className="card interval-bar" data-testid="interval-bar">
+          <div className="ib-head">
+            <strong>{(engine?.workout ?? pending)!.name}</strong>
+            <span className="muted">
+              {engine ? (
+                <>
+                  <span ref={reg('stepName')}>–</span> · <span ref={reg('remaining')}>–</span> left
+                </>
+              ) : (
+                fmtDuration(totalDuration(pending!))
+              )}
+            </span>
+          </div>
+          <ProfileSvg
+            workout={(engine?.workout ?? pending)!}
+            ftp={getSettings().ftp}
+            className="bar"
+            highlightRef={(el) => {
+              refs.current.hl = el as unknown as HTMLElement;
+            }}
+            cursorRef={(el) => {
+              refs.current.cursor = el as unknown as HTMLElement;
+            }}
+          />
+        </section>
+      )}
+      {engine && (
+        <div className="toast" role="status" hidden ref={reg('toast')} data-testid="toast" />
+      )}
+
       <div className="ride-tiles">
         <div className="tile power big-tile" ref={reg('powerTile')}>
           <small>Power (3 s) · W</small>
           <div className="big" ref={reg('power')} data-testid="tile-power">
             –
           </div>
+          {engine && <small ref={reg('vs')} data-testid="power-vs" />}
         </div>
+        {engine && (
+          <>
+            <div className="tile wk-tile">
+              <small>Step time left</small>
+              <div className="big" ref={reg('stepLeft')} data-testid="tile-stepleft">
+                –
+              </div>
+            </div>
+            <div className="tile wk-tile">
+              <small>Target · W</small>
+              <div className="big" ref={reg('target')} data-testid="tile-target">
+                –
+              </div>
+            </div>
+          </>
+        )}
         <div className="tile hr big-tile" ref={reg('hrTile')}>
           <small>Heart rate · bpm</small>
           <div className="big" ref={reg('hr')} data-testid="tile-hr">
@@ -147,6 +274,14 @@ export function RideScreen() {
             –
           </div>
         </div>
+        {engine && (
+          <div className="tile wk-next">
+            <small>Up next</small>
+            <div className="mid" ref={reg('next')} data-testid="tile-next">
+              –
+            </div>
+          </div>
+        )}
         {SMALL_TILES.map(([k, label, init]) => (
           <div className="tile small-tile" key={k}>
             <small>{label}</small>
@@ -168,8 +303,8 @@ export function RideScreen() {
 
       <div className="controls">
         {!active ? (
-          <button className="sel ctl" onClick={() => session.start({ mode: 'free' })}>
-            Start
+          <button className="sel ctl" onClick={startRide} data-testid="start">
+            {pending ? 'Start workout' : 'Start'}
           </button>
         ) : (
           <>
@@ -187,7 +322,36 @@ export function RideScreen() {
             </button>
           </>
         )}
-        {showControls && canSim && canErg && (
+        {engine && active && (
+          <>
+            <button className="ctl" onClick={() => engine.back(session.movingS)} data-testid="back">
+              Back
+            </button>
+            <button className="ctl" onClick={() => engine.skip(session.movingS)} data-testid="skip">
+              Skip
+            </button>
+            <span className="seg" data-testid="intensity-controls">
+              <button
+                className="ctl"
+                aria-label="Intensity down"
+                onClick={() => engine.adjustIntensity(-0.05)}
+              >
+                −
+              </button>
+              <span className="readout" ref={reg('intensity')} data-testid="intensity">
+                {Math.round(engine.intensity * 100)} %
+              </span>
+              <button
+                className="ctl"
+                aria-label="Intensity up"
+                onClick={() => engine.adjustIntensity(0.05)}
+              >
+                +
+              </button>
+            </span>
+          </>
+        )}
+        {!engine && showControls && canSim && canErg && (
           <span className="seg">
             <button className={`ctl ${!ergMode ? 'sel' : ''}`} onClick={() => free.setMode('sim')}>
               SIM
@@ -197,7 +361,7 @@ export function RideScreen() {
             </button>
           </span>
         )}
-        {showControls && canSim && !ergMode && (
+        {!engine && showControls && canSim && !ergMode && (
           <span className="seg" data-testid="grade-controls">
             <button className="ctl" aria-label="Grade down" onClick={() => free.adjustGrade(-0.5)}>
               −
@@ -208,7 +372,7 @@ export function RideScreen() {
             </button>
           </span>
         )}
-        {showControls && canErg && ergMode && (
+        {!engine && showControls && canErg && ergMode && (
           <span className="seg" data-testid="erg-controls">
             <button className="ctl" onClick={() => free.adjustTarget(-25)}>
               −25

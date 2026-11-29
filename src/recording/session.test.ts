@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS } from '../core/settings';
 import { RideSession, type Inputs } from './session';
+import { WorkoutEngine } from '../workout/engine';
 import type { RideStore } from './store';
 import type { RideMeta, Sample } from './types';
 
@@ -118,5 +119,36 @@ describe('RideSession', () => {
     expect(s2.samples).toHaveLength(12);
     expect(s2.live.avgPower).toBeCloseTo(200);
     expect(s2.bike.distance).toBeCloseTo(s.bike.distance);
+  });
+
+  it('workout mode records stepIndex/targetPower, names the ride and keeps the workout id', () => {
+    const engine = new WorkoutEngine(
+      {
+        id: 'wk',
+        name: 'Two Steps',
+        source: 'user',
+        blocks: [
+          { type: 'steady', duration: 3, power: 0.5 },
+          { type: 'steady', duration: 3, power: 1 },
+        ],
+      },
+      { ftp: 200 },
+    );
+    s.start({ mode: 'workout', workout: { id: 'wk', name: 'Two Steps' }, controller: engine });
+    expect(s.name).toBe('Two Steps');
+    expect(env.rides.get(s.rideId!)?.workoutId).toBe('wk');
+    vi.advanceTimersByTime(6_000);
+    expect(s.samples.map((x) => [x.stepIndex, x.targetPower])).toEqual([
+      [0, 100],
+      [0, 100],
+      [0, 100],
+      [1, 200],
+      [1, 200],
+      [1, 200],
+    ]);
+    // pausing holds workout time; skipping keeps ride time continuous
+    engine.skip(s.movingS);
+    vi.advanceTimersByTime(1_000);
+    expect(s.samples.at(-1)).toMatchObject({ stepIndex: undefined });
   });
 });

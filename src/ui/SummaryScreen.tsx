@@ -3,10 +3,23 @@ import { getSettings } from '../core/settings';
 import { summarize } from '../recording/metrics';
 import { discardRide, getRide, getSamples, renameRide } from '../recording/store';
 import type { RideMeta, RideSummary, Sample } from '../recording/types';
+import { RAMP_TEST_ID } from '../workout/builtin';
 import { fmtDate, fmtDuration, fmtKm, fmtKmh, fmtOpt } from './format';
 import { ConfirmDialog } from './Modal';
 import { RideChart } from './RideChart';
 import { go } from './useHashRoute';
+
+/** Highest 60-sample mean power (undefined for rides shorter than a minute). */
+function bestMinutePower(samples: Sample[]): number | undefined {
+  let best: number | undefined;
+  let sum = 0;
+  samples.forEach((x, i) => {
+    sum += x.power ?? 0;
+    if (i >= 60) sum -= samples[i - 60]!.power ?? 0;
+    if (i >= 59 && (best === undefined || sum / 60 > best)) best = sum / 60;
+  });
+  return best;
+}
 
 export function SummaryScreen({ id }: { id: string }) {
   const [ride, setRide] = useState<RideMeta | null | undefined>(undefined);
@@ -44,6 +57,8 @@ export function SummaryScreen({ id }: { id: string }) {
     ['Avg speed', `${fmtKmh(s.avgSpeed)} km/h`],
   ];
 
+  const best1min = ride.workoutId === RAMP_TEST_ID ? bestMinutePower(samples) : undefined;
+
   return (
     <div className="summary" data-testid="summary">
       <section className="card">
@@ -65,6 +80,12 @@ export function SummaryScreen({ id }: { id: string }) {
           ))}
         </div>
       </section>
+      {best1min !== undefined && (
+        <section className="card" data-testid="ramp-result">
+          <strong>Estimated FTP: {Math.round(best1min * 0.75)} W</strong>
+          <p className="muted">75 % of your best 1-minute power ({Math.round(best1min)} W).</p>
+        </section>
+      )}
       <RideChart samples={samples} />
       <section className="card">
         <p className="muted" data-testid="strava-placeholder">

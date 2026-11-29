@@ -1,6 +1,7 @@
 export interface ControlOutput {
   targetPower?: number; // W (ERG)
   grade?: number; // %
+  stepIndex?: number; // workout step (recorded on samples → FIT laps)
 }
 
 /** Drives the ride per tick. M3 workouts implement this; free ride uses FreeRideController. */

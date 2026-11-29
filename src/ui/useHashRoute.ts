@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react';
 
-export type RouteName = 'ride' | 'rides' | 'summary' | 'devices' | 'settings' | 'stress';
+export type RouteName =
+  'ride' | 'rides' | 'summary' | 'devices' | 'settings' | 'stress' | 'workouts' | 'builder';
 export interface Route {
   name: RouteName;
   id?: string;
+  /** Query parameters, e.g. `#/ride?workout=<id>`. */
+  params?: Record<string, string>;
 }
 
 export function parse(hash = window.location.hash): Route {
-  const m = /^#\/([a-z]+)(?:\/(.+))?$/.exec(hash);
+  const [path = '', query = ''] = hash.split('?', 2);
+  const params = Object.fromEntries(new URLSearchParams(query));
+  const m = /^#\/([a-z]+)(?:\/(.+))?$/.exec(path);
   switch (m?.[1]) {
+    case 'ride':
+      return { name: 'ride', params };
+    case 'builder':
+      return { name: 'builder', id: m[2] ? decodeURIComponent(m[2]) : undefined };
+    case 'workouts':
     case 'rides':
     case 'devices':
     case 'settings':
