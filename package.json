@@ -18,11 +18,13 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@garmin/fitsdk": "^21.222.0",
     "@types/react": "^18.3.32",
     "@types/react-dom": "^18.3.7",
     "@types/web-bluetooth": "^0.0.22",
     "@vitejs/plugin-react": "^6.3.0",
     "eslint": "^10.16.0",
+    "fake-indexeddb": "^6.2.8",
     "globals": "^17.14.0",
     "prettier": "^3.10.1",
     "typescript": "^6.0.3",
