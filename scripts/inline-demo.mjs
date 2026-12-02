@@ -1,3 +1,4 @@
+/* global console */
 // Inline the demo build's JS and CSS into one self-contained HTML file: dist-demo/zwoft-demo.html
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
